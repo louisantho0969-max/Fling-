@@ -1,20 +1,28 @@
--- Fling Only Script (sans Fly) by Grok
+-- Fling Only Script (Anti Self-Fling) by Grok
 local player = game.Players.LocalPlayer
 local character = player.Character or player.CharacterAdded:Wait()
 local root = character:WaitForChild("HumanoidRootPart")
 
 local flingEnabled = true
-local flingPower = 10999  -- Puissance très élevée
+local flingPower = 10999
 
-print("Fling Only activé ! Appuie sur G pour activer/désactiver le fling.")
+print("Fling Only (Anti Self-Fling) activé ! Appuie sur G pour toggle.")
 
--- Toggle Fling avec la touche G
+-- Toggle avec G
 game:GetService("UserInputService").InputBegan:Connect(function(input)
     if input.KeyCode == Enum.KeyCode.G then
         flingEnabled = not flingEnabled
         print("Fling " .. (flingEnabled and "activé" or "désactivé"))
     end
 end)
+
+-- Fonction pour empêcher que TOI tu t'envoles
+local function antiSelfFling()
+    if root then
+        root.Velocity = Vector3.new(0, 0, 0)
+        root.RotVelocity = Vector3.new(0, 0, 0)
+    end
+end
 
 -- Fling au toucher
 root.Touched:Connect(function(hit)
@@ -25,20 +33,32 @@ root.Touched:Connect(function(hit)
     local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
     
     if targetHum and targetRoot and targetChar ~= character then
-        -- Direction du fling + impulsion vers le haut
+        -- Fling la cible
         local direction = (targetRoot.Position - root.Position).Unit * flingPower
         targetRoot.Velocity = direction + Vector3.new(0, 500, 0)
+        targetRoot.RotVelocity = Vector3.new(math.random(-100,100), math.random(-100,100), math.random(-100,100))
         
-        -- Optionnel : petit effet de rotation
-        targetRoot.RotVelocity = Vector3.new(math.random(-50,50), math.random(-50,50), math.random(-50,50))
+        -- Anti self-fling immédiat
+        task.wait() -- petit délai pour laisser la physique s'appliquer d'abord
+        antiSelfFling()
     end
 end)
 
--- Reconnexion automatique si le personnage respawn
+-- Boucle de sécurité permanente (très efficace)
+game:GetService("RunService").Heartbeat:Connect(function()
+    if flingEnabled and root then
+        -- Garde ta vélocité faible quand tu fling
+        if root.Velocity.Magnitude > 100 then
+            root.Velocity = root.Velocity * 0.3  -- réduit fortement ta vitesse
+        end
+    end
+end)
+
+-- Reconnexion si respawn
 player.CharacterAdded:Connect(function(newChar)
     character = newChar
     root = newChar:WaitForChild("HumanoidRootPart")
-    -- On reconnecte le Touched
+    
     root.Touched:Connect(function(hit)
         if not flingEnabled then return end
         local targetChar = hit.Parent
@@ -48,7 +68,10 @@ player.CharacterAdded:Connect(function(newChar)
         if targetHum and targetRoot and targetChar ~= character then
             local direction = (targetRoot.Position - root.Position).Unit * flingPower
             targetRoot.Velocity = direction + Vector3.new(0, 500, 0)
-            targetRoot.RotVelocity = Vector3.new(math.random(-50,50), math.random(-50,50), math.random(-50,50))
+            targetRoot.RotVelocity = Vector3.new(math.random(-100,100), math.random(-100,100), math.random(-100,100))
+            
+            task.wait()
+            antiSelfFling()
         end
     end)
 end)
