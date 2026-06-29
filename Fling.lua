@@ -1,77 +1,89 @@
--- Fling Only Script (Anti Self-Fling) by Grok
 local player = game.Players.LocalPlayer
-local character = player.Character or player.CharacterAdded:Wait()
-local root = character:WaitForChild("HumanoidRootPart")
+local mouse = player:GetMouse()
 
-local flingEnabled = true
-local flingPower = 10999
+-- Création du bouton draggable
+local screenGui = Instance.new("ScreenGui")
+screenGui.ResetOnSpawn = false
+screenGui.Parent = player:WaitForChild("PlayerGui")
 
-print("Fling Only (Anti Self-Fling) activé ! Appuie sur G pour toggle.")
+local button = Instance.new("TextButton")
+button.Size = UDim2.new(0, 150, 0, 50)
+button.Position = UDim2.new(0.8, 0, 0.1, 0)
+button.Text = "Geler le plus proche"
+button.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+button.TextColor3 = Color3.new(1,1,1)
+button.Font = Enum.Font.SourceSansBold
+button.TextSize = 18
+button.Parent = screenGui
 
--- Toggle avec G
-game:GetService("UserInputService").InputBegan:Connect(function(input)
-    if input.KeyCode == Enum.KeyCode.G then
-        flingEnabled = not flingEnabled
-        print("Fling " .. (flingEnabled and "activé" or "désactivé"))
-    end
-end)
+-- Rendre le bouton draggable
+local dragging = false
+local dragInput
+local dragStart
+local startPos
 
--- Fonction pour empêcher que TOI tu t'envoles
-local function antiSelfFling()
-    if root then
-        root.Velocity = Vector3.new(0, 0, 0)
-        root.RotVelocity = Vector3.new(0, 0, 0)
-    end
+local function update(input)
+    local delta = input.Position - dragStart
+    button.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
 end
 
--- Fling au toucher
-root.Touched:Connect(function(hit)
-    if not flingEnabled then return end
-    
-    local targetChar = hit.Parent
-    local targetHum = targetChar:FindFirstChild("Humanoid")
-    local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
-    
-    if targetHum and targetRoot and targetChar ~= character then
-        -- Fling la cible
-        local direction = (targetRoot.Position - root.Position).Unit * flingPower
-        targetRoot.Velocity = direction + Vector3.new(0, 500, 0)
-        targetRoot.RotVelocity = Vector3.new(math.random(-100,100), math.random(-100,100), math.random(-100,100))
+button.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = button.Position
         
-        -- Anti self-fling immédiat
-        task.wait() -- petit délai pour laisser la physique s'appliquer d'abord
-        antiSelfFling()
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
     end
 end)
 
--- Boucle de sécurité permanente (très efficace)
-game:GetService("RunService").Heartbeat:Connect(function()
-    if flingEnabled and root then
-        -- Garde ta vélocité faible quand tu fling
-        if root.Velocity.Magnitude > 100 then
-            root.Velocity = root.Velocity * 0.3  -- réduit fortement ta vitesse
-        end
+button.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        dragInput = input
     end
 end)
 
--- Reconnexion si respawn
-player.CharacterAdded:Connect(function(newChar)
-    character = newChar
-    root = newChar:WaitForChild("HumanoidRootPart")
+game:GetService("UserInputService").InputChanged:Connect(function(input)
+    if dragging and input == dragInput then
+        update(input)
+    end
+end)
+
+-- Fonction pour trouver le joueur le plus proche (sauf toi)
+local function getClosestPlayer()
+    local closest = nil
+    local shortestDistance = math.huge
+    local myChar = player.Character
+    if not myChar or not myChar:FindFirstChild("HumanoidRootPart") then return nil end
     
-    root.Touched:Connect(function(hit)
-        if not flingEnabled then return end
-        local targetChar = hit.Parent
-        local targetHum = targetChar:FindFirstChild("Humanoid")
-        local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
-        
-        if targetHum and targetRoot and targetChar ~= character then
-            local direction = (targetRoot.Position - root.Position).Unit * flingPower
-            targetRoot.Velocity = direction + Vector3.new(0, 500, 0)
-            targetRoot.RotVelocity = Vector3.new(math.random(-100,100), math.random(-100,100), math.random(-100,100))
-            
-            task.wait()
-            antiSelfFling()
+    for _, otherPlayer in ipairs(game.Players:GetPlayers()) do
+        if otherPlayer ~= player and otherPlayer.Character and otherPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            local distance = (otherPlayer.Character.HumanoidRootPart.Position - myChar.HumanoidRootPart.Position).Magnitude
+            if distance < shortestDistance then
+                shortestDistance = distance
+                closest = otherPlayer
+            end
         end
-    end)
+    end
+    return closest
+end
+
+-- Quand on clique sur le bouton
+button.MouseButton1Click:Connect(function()
+    local target = getClosestPlayer()
+    if target then
+        -- Envoie au serveur pour geler
+        game.ReplicatedStorage:WaitForChild("FreezeRemote"):FireServer(target)
+        button.Text = "Gelé : " .. target.Name
+        wait(2)
+        button.Text = "Geler le plus proche"
+    else
+        button.Text = "Aucun joueur proche"
+        wait(1.5)
+        button.Text = "Geler le plus proche"
+    end
 end)
